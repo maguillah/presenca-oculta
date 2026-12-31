@@ -1,0 +1,172 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidRoomCode(id) {
+      return id is string && id.size() == 6 && id.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isValidUidKey(uid) {
+      return uid is string && uid.size() >= 1 && uid.size() <= 128 && uid.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidMemberState(m) {
+      return m is map &&
+             m.size() == 10 &&
+             m.alias is string && m.alias.size() >= 1 && m.alias.size() <= 24 &&
+             m.roomName is string && m.roomName.size() >= 1 && m.roomName.size() <= 32 &&
+             m.roomIndex is int && m.roomIndex >= 0 && m.roomIndex < 8 &&
+             m.posX is number && m.posX >= -200 && m.posX <= 200 &&
+             m.posY is number && m.posY >= -200 && m.posY <= 200 &&
+             m.voiceLevel is number && m.voiceLevel >= 0 && m.voiceLevel <= 1 &&
+             m.stepRate is number && m.stepRate >= 0 && m.stepRate <= 10 &&
+             m.torchOn is bool &&
+             m.peerLanIp is string && m.peerLanIp.size() <= 45 &&
+             m.peerPort is int && m.peerPort >= 0 && m.peerPort <= 65535;
+    }
+
+    function isValidRoom(data, roomId) {
+      return data.code == roomId &&
+             data.status in ['lobby', 'started', 'ended'] &&
+             data.intensity in ['LIGHT', 'MEDIUM', 'HEAVY'] &&
+             data.roomNames is list && data.roomNames.size() >= 1 && data.roomNames.size() <= 8 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 8 &&
+             data.memberData is map && data.memberData.size() >= 1 && data.memberData.size() <= 8 &&
+             data.presenceRoom is string && data.presenceRoom.size() >= 1 && data.presenceRoom.size() <= 32 &&
+             data.presenceMode in ['ROAMING', 'LISTENING', 'STALKING', 'APPROACHING', 'RETREATING'] &&
+             data.presenceTension is number && data.presenceTension >= 0 && data.presenceTension <= 1 &&
+             data.presenceTargetUid is string && data.presenceTargetUid.size() <= 128 &&
+             data.presenceEventType is string && data.presenceEventType.size() <= 32 &&
+             data.presenceEventSeq is int && data.presenceEventSeq >= 0 &&
+             data.presenceEventAzimuth is number && data.presenceEventAzimuth >= 0 && data.presenceEventAzimuth <= 360 &&
+             data.presenceEventRoom is string && data.presenceEventRoom.size() >= 1 && data.presenceEventRoom.size() <= 32 &&
+             (!('startedAt' in data) || data.startedAt == null || (data.startedAt is timestamp && data.startedAt <= request.time)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isHost(data) {
+      return isSignedIn() && data.hostUid == request.auth.uid;
+    }
+
+    function isMember(data) {
+      return isSignedIn() && request.auth.uid in data.memberUids;
+    }
+
+    function allowedMemberUpdate(d, e, uid) {
+      let changed = d.diff(e).affectedKeys();
+      return (uid in e.memberUids) &&
+             changed.hasOnly(['memberData', 'updatedAt']) &&
+             d.memberData.diff(e.memberData).affectedKeys().hasOnly([uid]) &&
+             isValidMemberState(d.memberData[uid]);
+    }
+
+    function allowedMemberJoin(d, e, uid) {
+      let changed = d.diff(e).affectedKeys();
+      return e.status == 'lobby' &&
+             !(uid in e.memberUids) &&
+             e.memberUids.size() < 8 &&
+             changed.hasOnly(['memberUids', 'memberData', 'updatedAt']) &&
+             d.memberUids.size() == e.memberUids.size() + 1 &&
+             (uid in d.memberUids) &&
+             d.memberUids.toSet().difference(e.memberUids.toSet()).hasOnly([uid]) &&
+             d.memberData.diff(e.memberData).affectedKeys().hasOnly([uid]) &&
+             isValidMemberState(d.memberData[uid]);
+    }
+
+    function allowedMemberLeave(d, e, uid) {
+      let changed = d.diff(e).affectedKeys();
+      return (uid in e.memberUids) &&
+             e.hostUid != uid &&
+             changed.hasOnly(['memberUids', 'memberData', 'updatedAt']) &&
+             d.memberUids.size() == e.memberUids.size() - 1 &&
+             !(uid in d.memberUids) &&
+             e.memberUids.toSet().difference(d.memberUids.toSet()).hasOnly([uid]) &&
+             d.memberData.diff(e.memberData).affectedKeys().hasOnly([uid]) &&
+             !(uid in d.memberData);
+    }
+
+    function allowedHostUpdate(d, e, uid) {
+      let changed = d.diff(e).affectedKeys();
+      return e.hostUid == uid && (
+        (e.status == 'lobby' && changed.hasOnly(['intensity', 'roomNames', 'presenceRoom', 'presenceEventRoom', 'updatedAt'])) ||
+        (e.status == 'lobby' && d.status == 'started' && changed.hasOnly(['status', 'startedAt', 'updatedAt'])) ||
+        (d.status == 'ended' && changed.hasOnly(['status', 'updatedAt'])) ||
+        (e.status == 'started' && d.presenceEventSeq >= e.presenceEventSeq &&
+         changed.hasOnly(['presenceRoom', 'presenceMode', 'presenceTension', 'presenceTargetUid', 'presenceEventType', 'presenceEventSeq', 'presenceEventAzimuth', 'presenceEventRoom', 'updatedAt']))
+      );
+    }
+
+    match /rooms/{roomId} {
+      // Allow direct lookup by exact 6-char room code while in lobby so friends can join,
+      // and allow members to read active/ended rooms. Never allow unfiltered list.
+      allow get: if isSignedIn() &&
+                    isValidRoomCode(roomId) &&
+                    (isMember(existing()) || (existing().status == 'lobby' && existing().memberUids.size() < 8));
+
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidRoomCode(roomId) &&
+                       incoming().hostUid == request.auth.uid &&
+                       isValidUidKey(incoming().hostUid) &&
+                       incoming().status == 'lobby' &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberUids[0] == request.auth.uid &&
+                       incoming().memberData.keys().hasOnly([request.auth.uid]) &&
+                       isValidMemberState(incoming().memberData[request.auth.uid]) &&
+                       incoming().keys().hasAll([
+                         'hostUid', 'code', 'status', 'intensity', 'roomNames',
+                         'memberUids', 'memberData', 'presenceRoom', 'presenceMode',
+                         'presenceTension', 'presenceTargetUid', 'presenceEventType',
+                         'presenceEventSeq', 'presenceEventAzimuth', 'presenceEventRoom',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'hostUid', 'code', 'status', 'intensity', 'roomNames',
+                         'memberUids', 'memberData', 'presenceRoom', 'presenceMode',
+                         'presenceTension', 'presenceTargetUid', 'presenceEventType',
+                         'presenceEventSeq', 'presenceEventAzimuth', 'presenceEventRoom',
+                         'startedAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidRoom(incoming(), roomId);
+
+      // Update checks immutable keys and lifecycle before validating full projected state & action branch.
+      allow update: if isSignedIn() &&
+                       isValidRoomCode(roomId) &&
+                       existing().status != 'ended' &&
+                       incoming().hostUid == existing().hostUid &&
+                       incoming().code == existing().code &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidRoom(incoming(), roomId) &&
+                       (
+                         allowedMemberUpdate(incoming(), existing(), request.auth.uid) ||
+                         allowedMemberJoin(incoming(), existing(), request.auth.uid) ||
+                         allowedMemberLeave(incoming(), existing(), request.auth.uid) ||
+                         allowedHostUpdate(incoming(), existing(), request.auth.uid)
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidRoomCode(roomId) &&
+                       isHost(existing());
+    }
+  }
+}

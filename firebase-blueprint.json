@@ -1,0 +1,54 @@
+{
+  "entities": {
+    "GroupRoom": {
+      "title": "GroupRoom",
+      "description": "Sala sincronizada do modo em grupo no mesmo local fisico. Armazena apenas estado espacial, eventos da presenca e metadados leves dos participantes — nenhum audio e gravado ou enviado ao servidor.",
+      "type": "object",
+      "properties": {
+        "hostUid": { "type": "string", "description": "UID do criador da sala (imutavel)." },
+        "code": { "type": "string", "description": "Codigo de 6 caracteres da sala." },
+        "status": { "type": "string", "enum": ["lobby", "started", "ended"], "description": "Estado atual da sessao." },
+        "intensity": { "type": "string", "enum": ["LIGHT", "MEDIUM", "HEAVY"], "description": "Nivel de intensidade escolhido." },
+        "roomNames": { "type": "array", "description": "Lista calibrada de comodos (maximo 8)." },
+        "memberUids": { "type": "array", "description": "Lista de UIDs dos participantes na sala (maximo 8)." },
+        "memberData": { "type": "object", "description": "Mapa keyed por UID com comodo, coordenadas estimadas, nivel de voz (RMS 0..1), passos, estado da lanterna e IP LAN local para voz P2P direta." },
+        "presenceRoom": { "type": "string", "description": "Comodo onde a presenca esta agora." },
+        "presenceMode": { "type": "string", "enum": ["ROAMING", "LISTENING", "STALKING", "APPROACHING", "RETREATING"], "description": "Comportamento atual da presenca." },
+        "presenceTension": { "type": "number", "description": "Nivel de tensao da presenca (0.0 a 1.0)." },
+        "presenceTargetUid": { "type": "string", "description": "UID do alvo atual ou string vazia." },
+        "presenceEventType": { "type": "string", "description": "Codigo do ultimo evento espacial." },
+        "presenceEventSeq": { "type": "integer", "description": "Sequencia monotonica de eventos." },
+        "presenceEventAzimuth": { "type": "number", "description": "Azimute em graus (0..360) do ultimo evento." },
+        "presenceEventRoom": { "type": "string", "description": "Comodo de origem do ultimo evento." },
+        "startedAt": { "type": "string", "format": "date-time", "description": "Timestamp do servidor quando a sessao comecou (FieldValue.serverTimestamp())." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp de criacao (FieldValue.serverTimestamp(), imutavel)." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Timestamp da ultima atualizacao (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "hostUid",
+        "code",
+        "status",
+        "intensity",
+        "roomNames",
+        "memberUids",
+        "memberData",
+        "presenceRoom",
+        "presenceMode",
+        "presenceTension",
+        "presenceTargetUid",
+        "presenceEventType",
+        "presenceEventSeq",
+        "presenceEventAzimuth",
+        "presenceEventRoom",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/GroupRoom" },
+      "description": "Salas em tempo real do modo em grupo no mesmo local."
+    }
+  }
+}

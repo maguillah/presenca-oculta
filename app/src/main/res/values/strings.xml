@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Presença Oculta</string>
+    <string name="home_tagline">Áudio espacial 3D feito a partir do ambiente real onde você está agora. Sem cenário fixo: só fone de ouvido, tela preta e o que divide o lugar com você.</string>
+    <string name="action_solo_mode">Entrar no modo solo</string>
+    <string name="action_group_mode">Modo em grupo (mesmo local)</string>
+    <string name="home_privacy_footer">Totalmente gratuito · Microfone usado apenas ao vivo em memória, nunca gravado · Volume seguro ativo.</string>
+    <string name="cd_hero_corridor">Ambiente escuro iluminado por um feixe fraco de lanterna</string>
+    <string name="cd_low_battery">Aviso de bateria baixa</string>
+    <string name="cd_back">Voltar</string>
+    <string name="cd_torch_on">Ligar lanterna</string>
+    <string name="cd_torch_off">Desligar lanterna</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "Presença Oculta",
+  "description": "Experiência imersiva de áudio espacial 3D para fone de ouvido e tela preta, com voz em tempo real, lanterna falhando e modo em grupo sincronizado.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
