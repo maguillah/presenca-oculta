@@ -104,6 +104,14 @@
           }
         },
         {
+          "client_id": "693900811570-jn23gc84r25fo26t5mqaqabd6qfluqok.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.presencaoculta.vrkmzx",
+            "certificate_hash": "c62f10517be8880f1d35197c9cfb073cd42494d3"
+          }
+        },
+        {
           "client_id": "693900811570-k5grft9p5bp4upcfife97fvko5c14jcg.apps.googleusercontent.com",
           "client_type": 3
         }
